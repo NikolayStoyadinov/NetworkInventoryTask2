@@ -9,10 +9,18 @@ import com.networkinventory.equipmentservice.exception.ResourceNotFoundException
 import com.networkinventory.equipmentservice.mapper.EquipmentMapper;
 import com.networkinventory.equipmentservice.repository.CardRepository;
 import com.networkinventory.equipmentservice.repository.SlotRepository;
+import com.networkinventory.equipmentservice.util.PatchUtils;
+import com.networkinventory.equipmentservice.util.RequestValidator;
 
+import java.util.Map;
+import java.util.Set;
+import com.networkinventory.equipmentservice.specification.EquipmentSpecifications;
+import org.springframework.data.domain.Page;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import org.springframework.data.domain.Pageable;
 import java.util.List;
 
 @Service
@@ -22,35 +30,120 @@ public class CardService {
     private final CardRepository cardRepository;
     private final SlotRepository slotRepository;
     private final EquipmentMapper mapper;
+    private final RequestValidator requestValidator;
 
     public CardService(
             CardRepository cardRepository,
             SlotRepository slotRepository,
-            EquipmentMapper mapper
+            EquipmentMapper mapper,
+            RequestValidator requestValidator
     ) {
         this.cardRepository = cardRepository;
         this.slotRepository = slotRepository;
         this.mapper = mapper;
+        this.requestValidator = requestValidator;
     }
 
-    // GET ALL CARDS
+    private static final Set<String> PATCHABLE_FIELDS = Set.of(
+            "slotId",
+            "partNumber",
+            "serialNumber",
+            "cardType",
+            "portCount",
+            "hardwareRevision",
+            "status"
+    );
 
-    public List<CardResponse> getAllCards() {
+    @Transactional
+    public CardResponse patchCard(
+            Long id,
+            Map<String, Object> patch
+    ) {
 
-        return cardRepository.findAll()
-                .stream()
-                .map(mapper::toCardResponse)
-                .toList();
+        Card card = findCard(id);
+
+        PatchUtils.validateFields(patch, PATCHABLE_FIELDS);
+
+        CardRequest request = new CardRequest();
+
+        Long currentSlotId = card.getSlot() == null
+                ? null
+                : card.getSlot().getId();
+
+        request.setSlotId(
+                PatchUtils.getLong(
+                        patch, "slotId", currentSlotId
+                )
+        );
+
+        request.setPartNumber(
+                PatchUtils.getString(
+                        patch, "partNumber", card.getPartNumber()
+                )
+        );
+
+        request.setSerialNumber(
+                PatchUtils.getString(
+                        patch, "serialNumber", card.getSerialNumber()
+                )
+        );
+
+        request.setCardType(
+                PatchUtils.getString(
+                        patch, "cardType", card.getCardType()
+                )
+        );
+
+        request.setPortCount(
+                PatchUtils.getInteger(
+                        patch, "portCount", card.getPortCount()
+                )
+        );
+
+        request.setHardwareRevision(
+                PatchUtils.getString(
+                        patch, "hardwareRevision",
+                        card.getHardwareRevision()
+                )
+        );
+
+        request.setStatus(
+                PatchUtils.getString(
+                        patch, "status", card.getStatus()
+                )
+        );
+
+        requestValidator.validate(request);
+
+        return updateCard(id, request);
     }
 
-    // GET CARD BY ID
+    @Transactional(readOnly = true)
+    public Page<CardResponse> getAllCards(
+            String status,
+            String cardType,
+            Pageable pageable
+    ) {
+
+        Specification<Card> specification =
+                EquipmentSpecifications
+                        .<Card>textEquals("status", status)
+                        .and(
+                                EquipmentSpecifications
+                                        .<Card>textEquals(
+                                                "cardType", cardType
+                                        )
+                        );
+
+        return cardRepository
+                .findAll(specification, pageable)
+                .map(mapper::toCardResponse);
+    }
 
     public CardResponse getCardById(Long id) {
 
         return mapper.toCardResponse(findCard(id));
     }
-
-    // GET CARD BY SLOT ID
 
     public CardResponse getCardBySlotId(Long slotId) {
 
@@ -66,8 +159,6 @@ public class CardService {
         return mapper.toCardResponse(card);
     }
 
-    // GET UNASSIGNED CARDS
-
     public List<CardResponse> getUnassignedCards() {
 
         return cardRepository.findBySlotIsNull()
@@ -75,8 +166,6 @@ public class CardService {
                 .map(mapper::toCardResponse)
                 .toList();
     }
-
-    // CREATE CARD
 
     @Transactional
     public CardResponse createCard(CardRequest request) {
@@ -110,8 +199,6 @@ public class CardService {
 
         return mapper.toCardResponse(savedCard);
     }
-
-    // UPDATE CARD
 
     @Transactional
     public CardResponse updateCard(
@@ -150,8 +237,6 @@ public class CardService {
         return mapper.toCardResponse(updatedCard);
     }
 
-    // ASSIGN CARD TO SLOT
-
     @Transactional
     public CardResponse assignCardToSlot(
             Long cardId,
@@ -176,8 +261,6 @@ public class CardService {
         return mapper.toCardResponse(updatedCard);
     }
 
-    // UNASSIGN CARD FROM SLOT
-
     @Transactional
     public CardResponse unassignCard(Long cardId) {
 
@@ -190,8 +273,6 @@ public class CardService {
         return mapper.toCardResponse(updatedCard);
     }
 
-    // DELETE CARD
-
     @Transactional
     public void deleteCard(Long id) {
 
@@ -201,8 +282,6 @@ public class CardService {
 
         cardRepository.delete(card);
     }
-
-    // HELPER: FIND CARD
 
     private Card findCard(Long id) {
 
@@ -214,8 +293,6 @@ public class CardService {
                 );
     }
 
-    // HELPER: FIND SLOT
-
     private Slot findSlot(Long id) {
 
         return slotRepository.findById(id)
@@ -225,8 +302,6 @@ public class CardService {
                         )
                 );
     }
-
-    // HELPER: CHANGE CARD ASSIGNMENT
 
     private void changeSlot(Card card, Slot newSlot) {
 

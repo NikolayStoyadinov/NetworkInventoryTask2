@@ -11,10 +11,18 @@ import com.networkinventory.equipmentservice.mapper.EquipmentMapper;
 import com.networkinventory.equipmentservice.repository.RouterRepository;
 import com.networkinventory.equipmentservice.repository.ShelfRepository;
 import com.networkinventory.equipmentservice.repository.SlotRepository;
+import com.networkinventory.equipmentservice.util.PatchUtils;
+import com.networkinventory.equipmentservice.util.RequestValidator;
 
+import java.util.Map;
+import java.util.Set;
+import com.networkinventory.equipmentservice.specification.EquipmentSpecifications;
+import org.springframework.data.domain.Page;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import org.springframework.data.domain.Pageable;
 import java.util.List;
 
 @Service
@@ -25,37 +33,109 @@ public class ShelfService {
     private final RouterRepository routerRepository;
     private final SlotRepository slotRepository;
     private final EquipmentMapper mapper;
+    private final RequestValidator requestValidator;
 
     public ShelfService(
             ShelfRepository shelfRepository,
             RouterRepository routerRepository,
             SlotRepository slotRepository,
-            EquipmentMapper mapper
+            EquipmentMapper mapper,
+            RequestValidator requestValidator
     ) {
         this.shelfRepository = shelfRepository;
         this.routerRepository = routerRepository;
         this.slotRepository = slotRepository;
         this.mapper = mapper;
+        this.requestValidator = requestValidator;
     }
 
-    // GET ALL SHELVES
+    private static final Set<String> PATCHABLE_FIELDS = Set.of(
+            "routerId",
+            "shelfNumber",
+            "shelfType",
+            "serialNumber",
+            "totalSlots",
+            "status"
+    );
 
-    public List<ShelfResponse> getAllShelves() {
+    @Transactional
+    public ShelfResponse patchShelf(
+            Long id,
+            Map<String, Object> patch
+    ) {
 
-        return shelfRepository.findAll()
-                .stream()
-                .map(mapper::toShelfResponse)
-                .toList();
+        Shelf shelf = findShelf(id);
+
+        PatchUtils.validateFields(patch, PATCHABLE_FIELDS);
+
+        ShelfRequest request = new ShelfRequest();
+
+        request.setRouterId(
+                PatchUtils.getLong(
+                        patch, "routerId", shelf.getRouter().getId()
+                )
+        );
+
+        request.setShelfNumber(
+                PatchUtils.getInteger(
+                        patch, "shelfNumber", shelf.getShelfNumber()
+                )
+        );
+
+        request.setShelfType(
+                PatchUtils.getString(
+                        patch, "shelfType", shelf.getShelfType()
+                )
+        );
+
+        request.setSerialNumber(
+                PatchUtils.getString(
+                        patch, "serialNumber", shelf.getSerialNumber()
+                )
+        );
+
+        request.setTotalSlots(
+                PatchUtils.getInteger(
+                        patch, "totalSlots", shelf.getTotalSlots()
+                )
+        );
+
+        request.setStatus(
+                PatchUtils.getString(
+                        patch, "status", shelf.getStatus()
+                )
+        );
+
+        requestValidator.validate(request);
+
+        return updateShelf(id, request);
     }
 
-    // GET SHELF BY ID
+    @Transactional(readOnly = true)
+    public Page<ShelfResponse> getAllShelves(
+            String status,
+            Long routerId,
+            Pageable pageable
+    ) {
 
+        Specification<Shelf> specification =
+                EquipmentSpecifications
+                        .<Shelf>textEquals("status", status)
+                        .and(
+                                EquipmentSpecifications
+                                        .<Shelf>parentIdEquals(
+                                                "router", routerId
+                                        )
+                        );
+
+        return shelfRepository
+                .findAll(specification, pageable)
+                .map(mapper::toShelfResponse);
+    }
     public ShelfResponse getShelfById(Long id) {
 
         return mapper.toShelfResponse(findShelf(id));
     }
-
-    // GET SHELVES BY ROUTER ID
 
     public List<ShelfResponse> getShelvesByRouterId(Long routerId) {
 
@@ -67,14 +147,10 @@ public class ShelfService {
                 .toList();
     }
 
-    // GET SHELF TREE
-
     public ShelfTreeResponse getShelfTree(Long id) {
 
         return mapper.toShelfTreeResponse(findShelf(id));
     }
-
-    // CREATE SHELF
 
     @Transactional
     public ShelfResponse createShelf(ShelfRequest request) {
@@ -97,8 +173,6 @@ public class ShelfService {
 
         return mapper.toShelfResponse(savedShelf);
     }
-
-    // UPDATE SHELF
 
     @Transactional
     public ShelfResponse updateShelf(
@@ -133,8 +207,6 @@ public class ShelfService {
         return mapper.toShelfResponse(updatedShelf);
     }
 
-    // DELETE SHELF
-
     @Transactional
     public void deleteShelf(Long id) {
 
@@ -149,8 +221,6 @@ public class ShelfService {
         shelfRepository.delete(shelf);
     }
 
-    // HELPER: FIND SHELF
-
     private Shelf findShelf(Long id) {
 
         return shelfRepository.findById(id)
@@ -160,8 +230,6 @@ public class ShelfService {
                         )
                 );
     }
-
-    // HELPER: FIND ROUTER
 
     private Router findRouter(Long id) {
 

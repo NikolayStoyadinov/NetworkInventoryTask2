@@ -3,9 +3,14 @@ package com.networkinventory.equipmentservice.controller;
 import com.networkinventory.equipmentservice.dto.request.CardRequest;
 import com.networkinventory.equipmentservice.dto.response.CardResponse;
 import com.networkinventory.equipmentservice.service.CardService;
-
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.data.web.PagedModel;
+import org.springframework.web.bind.annotation.RequestParam;
 import jakarta.validation.Valid;
-
+import java.util.Map;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -22,12 +27,39 @@ public class CardController {
         this.cardService = cardService;
     }
 
-    @GetMapping
-    public List<CardResponse> getAllCards() {
-
-        return cardService.getAllCards();
+    @PatchMapping("/{id}")
+    public CardResponse patchCard(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> patch
+    ) {
+        return cardService.patchCard(id, patch);
     }
 
+    @GetMapping
+    public PagedModel<CardResponse> getAllCards(
+
+            @RequestParam(required = false)
+            String status,
+
+            @RequestParam(required = false)
+            String cardType,
+
+            @PageableDefault(
+                    size = 20,
+                    sort = "id",
+                    direction = Sort.Direction.ASC
+            )
+            Pageable pageable
+    ) {
+
+        return new PagedModel<>(
+                cardService.getAllCards(
+                        status,
+                        cardType,
+                        pageable
+                )
+        );
+    }
     @GetMapping("/{id}")
     public CardResponse getCardById(
             @PathVariable Long id

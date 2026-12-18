@@ -4,9 +4,14 @@ import com.networkinventory.equipmentservice.dto.request.RouterRequest;
 import com.networkinventory.equipmentservice.dto.response.RouterResponse;
 import com.networkinventory.equipmentservice.dto.response.RouterTreeResponse;
 import com.networkinventory.equipmentservice.service.RouterService;
-
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.data.web.PagedModel;
+import org.springframework.web.bind.annotation.RequestParam;
 import jakarta.validation.Valid;
-
+import java.util.Map;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -23,10 +28,38 @@ public class RouterController {
         this.routerService = routerService;
     }
 
-    @GetMapping
-    public List<RouterResponse> getAllRouters() {
+    @PatchMapping("/{id}")
+    public RouterResponse patchRouter(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> patch
+    ) {
+        return routerService.patchRouter(id, patch);
+    }
 
-        return routerService.getAllRouters();
+    @GetMapping
+    public PagedModel<RouterResponse> getAllRouters(
+
+            @RequestParam(required = false)
+            String status,
+
+            @RequestParam(required = false)
+            Long siteId,
+
+            @PageableDefault(
+                    size = 20,
+                    sort = "id",
+                    direction = Sort.Direction.ASC
+            )
+            Pageable pageable
+    ) {
+
+        return new PagedModel<>(
+                routerService.getAllRouters(
+                        status,
+                        siteId,
+                        pageable
+                )
+        );
     }
 
     @GetMapping("/{id}")

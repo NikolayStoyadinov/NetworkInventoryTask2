@@ -11,10 +11,18 @@ import com.networkinventory.equipmentservice.mapper.EquipmentMapper;
 import com.networkinventory.equipmentservice.repository.CardRepository;
 import com.networkinventory.equipmentservice.repository.ShelfRepository;
 import com.networkinventory.equipmentservice.repository.SlotRepository;
+import com.networkinventory.equipmentservice.util.PatchUtils;
+import com.networkinventory.equipmentservice.util.RequestValidator;
 
+import java.util.Map;
+import java.util.Set;
+import com.networkinventory.equipmentservice.specification.EquipmentSpecifications;
+import org.springframework.data.domain.Page;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import org.springframework.data.domain.Pageable;
 import java.util.List;
 
 @Service
@@ -25,37 +33,96 @@ public class SlotService {
     private final ShelfRepository shelfRepository;
     private final CardRepository cardRepository;
     private final EquipmentMapper mapper;
+    private final RequestValidator requestValidator;
 
     public SlotService(
             SlotRepository slotRepository,
             ShelfRepository shelfRepository,
             CardRepository cardRepository,
-            EquipmentMapper mapper
+            EquipmentMapper mapper,
+            RequestValidator requestValidator
     ) {
         this.slotRepository = slotRepository;
         this.shelfRepository = shelfRepository;
         this.cardRepository = cardRepository;
         this.mapper = mapper;
+        this.requestValidator = requestValidator;
     }
 
-    // GET ALL SLOTS
+    private static final Set<String> PATCHABLE_FIELDS = Set.of(
+            "shelfId",
+            "slotNumber",
+            "slotType",
+            "status"
+    );
 
-    public List<SlotResponse> getAllSlots() {
+    @Transactional
+    public SlotResponse patchSlot(
+            Long id,
+            Map<String, Object> patch
+    ) {
 
-        return slotRepository.findAll()
-                .stream()
-                .map(mapper::toSlotResponse)
-                .toList();
+        Slot slot = findSlot(id);
+
+        PatchUtils.validateFields(patch, PATCHABLE_FIELDS);
+
+        SlotRequest request = new SlotRequest();
+
+        request.setShelfId(
+                PatchUtils.getLong(
+                        patch, "shelfId", slot.getShelf().getId()
+                )
+        );
+
+        request.setSlotNumber(
+                PatchUtils.getInteger(
+                        patch, "slotNumber", slot.getSlotNumber()
+                )
+        );
+
+        request.setSlotType(
+                PatchUtils.getString(
+                        patch, "slotType", slot.getSlotType()
+                )
+        );
+
+        request.setStatus(
+                PatchUtils.getString(
+                        patch, "status", slot.getStatus()
+                )
+        );
+
+        requestValidator.validate(request);
+
+        return updateSlot(id, request);
     }
 
-    // GET SLOT BY ID
+    @Transactional(readOnly = true)
+    public Page<SlotResponse> getAllSlots(
+            String status,
+            Long shelfId,
+            Pageable pageable
+    ) {
+
+        Specification<Slot> specification =
+                EquipmentSpecifications
+                        .<Slot>textEquals("status", status)
+                        .and(
+                                EquipmentSpecifications
+                                        .<Slot>parentIdEquals(
+                                                "shelf", shelfId
+                                        )
+                        );
+
+        return slotRepository
+                .findAll(specification, pageable)
+                .map(mapper::toSlotResponse);
+    }
 
     public SlotResponse getSlotById(Long id) {
 
         return mapper.toSlotResponse(findSlot(id));
     }
-
-    // GET SLOTS BY SHELF ID
 
     public List<SlotResponse> getSlotsByShelfId(Long shelfId) {
 
@@ -67,14 +134,10 @@ public class SlotService {
                 .toList();
     }
 
-    // GET SLOT TREE
-
     public SlotTreeResponse getSlotTree(Long id) {
 
         return mapper.toSlotTreeResponse(findSlot(id));
     }
-
-    // CREATE SLOT
 
     @Transactional
     public SlotResponse createSlot(SlotRequest request) {
@@ -99,8 +162,6 @@ public class SlotService {
 
         return mapper.toSlotResponse(savedSlot);
     }
-
-    // UPDATE SLOT
 
     @Transactional
     public SlotResponse updateSlot(
@@ -135,8 +196,6 @@ public class SlotService {
         return mapper.toSlotResponse(updatedSlot);
     }
 
-    // DELETE SLOT
-
     @Transactional
     public void deleteSlot(Long id) {
 
@@ -151,8 +210,6 @@ public class SlotService {
         slotRepository.delete(slot);
     }
 
-    // HELPER: VALIDATE SHELF CAPACITY
-
     private void validateShelfCapacity(Shelf shelf) {
 
         long existingSlots =
@@ -165,8 +222,6 @@ public class SlotService {
         }
     }
 
-    // HELPER: FIND SLOT
-
     private Slot findSlot(Long id) {
 
         return slotRepository.findById(id)
@@ -176,8 +231,6 @@ public class SlotService {
                         )
                 );
     }
-
-    // HELPER: FIND SHELF
 
     private Shelf findShelf(Long id) {
 

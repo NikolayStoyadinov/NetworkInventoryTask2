@@ -10,10 +10,18 @@ import com.networkinventory.equipmentservice.exception.ResourceNotFoundException
 import com.networkinventory.equipmentservice.mapper.EquipmentMapper;
 import com.networkinventory.equipmentservice.repository.RouterRepository;
 import com.networkinventory.equipmentservice.repository.ShelfRepository;
+import com.networkinventory.equipmentservice.util.PatchUtils;
+import com.networkinventory.equipmentservice.util.RequestValidator;
 
+import java.util.Map;
+import java.util.Set;
+import com.networkinventory.equipmentservice.specification.EquipmentSpecifications;
+import org.springframework.data.domain.Page;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import org.springframework.data.domain.Pageable;
 import java.util.List;
 
 @Service
@@ -24,30 +32,119 @@ public class RouterService {
     private final ShelfRepository shelfRepository;
     private final SitesClient sitesClient;
     private final EquipmentMapper mapper;
+    private final RequestValidator requestValidator;
 
     public RouterService(
             RouterRepository routerRepository,
             ShelfRepository shelfRepository,
             SitesClient sitesClient,
-            EquipmentMapper mapper
+            EquipmentMapper mapper,
+            RequestValidator requestValidator
     ) {
         this.routerRepository = routerRepository;
         this.shelfRepository = shelfRepository;
         this.sitesClient = sitesClient;
         this.mapper = mapper;
+        this.requestValidator = requestValidator;
     }
 
-    // GET ALL ROUTERS
+    private static final Set<String> PATCHABLE_FIELDS = Set.of(
+            "siteId",
+            "hostname",
+            "vendor",
+            "model",
+            "serialNumber",
+            "managementIp",
+            "softwareVersion",
+            "status"
+    );
 
-    public List<RouterResponse> getAllRouters() {
+    @Transactional
+    public RouterResponse patchRouter(
+            Long id,
+            Map<String, Object> patch
+    ) {
 
-        return routerRepository.findAll()
-                .stream()
-                .map(mapper::toRouterResponse)
-                .toList();
+        Router router = findRouter(id);
+
+        PatchUtils.validateFields(patch, PATCHABLE_FIELDS);
+
+        RouterRequest request = new RouterRequest();
+
+        request.setSiteId(
+                PatchUtils.getLong(
+                        patch, "siteId", router.getSiteId()
+                )
+        );
+
+        request.setHostname(
+                PatchUtils.getString(
+                        patch, "hostname", router.getHostname()
+                )
+        );
+
+        request.setVendor(
+                PatchUtils.getString(
+                        patch, "vendor", router.getVendor()
+                )
+        );
+
+        request.setModel(
+                PatchUtils.getString(
+                        patch, "model", router.getModel()
+                )
+        );
+
+        request.setSerialNumber(
+                PatchUtils.getString(
+                        patch, "serialNumber", router.getSerialNumber()
+                )
+        );
+
+        request.setManagementIp(
+                PatchUtils.getString(
+                        patch, "managementIp", router.getManagementIp()
+                )
+        );
+
+        request.setSoftwareVersion(
+                PatchUtils.getString(
+                        patch, "softwareVersion", router.getSoftwareVersion()
+                )
+        );
+
+        request.setStatus(
+                PatchUtils.getString(
+                        patch, "status", router.getStatus()
+                )
+        );
+
+        requestValidator.validate(request);
+
+        return updateRouter(id, request);
     }
 
-    // GET ROUTER BY ID
+    @Transactional(readOnly = true)
+    public Page<RouterResponse> getAllRouters(
+            String status,
+            Long siteId,
+            Pageable pageable
+    ) {
+
+        Specification<Router> specification =
+                EquipmentSpecifications
+                        .<Router>textEquals("status", status)
+                        .and(
+                                EquipmentSpecifications
+                                        .<Router>idEquals(
+                                                "siteId", siteId
+                                        )
+                        );
+
+        return routerRepository
+                .findAll(specification, pageable)
+                .map(mapper::toRouterResponse);
+    }
 
     public RouterResponse getRouterById(Long id) {
 
@@ -55,8 +152,6 @@ public class RouterService {
 
         return mapper.toRouterResponse(router);
     }
-
-    // GET ROUTERS BY SITE ID
 
     public List<RouterResponse> getRoutersBySiteId(Long siteId) {
 
@@ -68,16 +163,12 @@ public class RouterService {
                 .toList();
     }
 
-    // GET ROUTER TREE
-
     public RouterTreeResponse getRouterTree(Long id) {
 
         Router router = findRouter(id);
 
         return mapper.toRouterTreeResponse(router);
     }
-
-    // GET ALL ROUTER TREES AT A SITE
 
     public List<RouterTreeResponse> getRouterTreesBySiteId(
             Long siteId
@@ -89,8 +180,6 @@ public class RouterService {
                 .map(mapper::toRouterTreeResponse)
                 .toList();
     }
-
-    // CREATE ROUTER
 
     @Transactional
     public RouterResponse createRouter(RouterRequest request) {
@@ -121,8 +210,6 @@ public class RouterService {
 
         return mapper.toRouterResponse(savedRouter);
     }
-
-    // UPDATE ROUTER
 
     @Transactional
     public RouterResponse updateRouter(
@@ -156,8 +243,6 @@ public class RouterService {
         return mapper.toRouterResponse(updatedRouter);
     }
 
-    // DELETE ROUTER
-
     @Transactional
     public void deleteRouter(Long id) {
 
@@ -173,8 +258,6 @@ public class RouterService {
         routerRepository.delete(router);
     }
 
-    // HELPER: FIND ROUTER
-
     private Router findRouter(Long id) {
 
         return routerRepository.findById(id)
@@ -184,8 +267,6 @@ public class RouterService {
                         )
                 );
     }
-
-    // HELPER: MAP REQUEST TO ENTITY
 
     private void applyRequest(
             Router router,
@@ -199,5 +280,10 @@ public class RouterService {
         router.setManagementIp(request.getManagementIp());
         router.setSoftwareVersion(request.getSoftwareVersion());
         router.setStatus(request.getStatus());
+    }
+
+    public boolean existsBySiteId(Long siteId) {
+
+        return routerRepository.existsBySiteId(siteId);
     }
 }

@@ -4,9 +4,14 @@ import com.networkinventory.equipmentservice.dto.request.ShelfRequest;
 import com.networkinventory.equipmentservice.dto.response.ShelfResponse;
 import com.networkinventory.equipmentservice.dto.response.ShelfTreeResponse;
 import com.networkinventory.equipmentservice.service.ShelfService;
-
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.data.web.PagedModel;
+import org.springframework.web.bind.annotation.RequestParam;
 import jakarta.validation.Valid;
-
+import java.util.Map;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -23,10 +28,38 @@ public class ShelfController {
         this.shelfService = shelfService;
     }
 
-    @GetMapping
-    public List<ShelfResponse> getAllShelves() {
+    @PatchMapping("/{id}")
+    public ShelfResponse patchShelf(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> patch
+    ) {
+        return shelfService.patchShelf(id, patch);
+    }
 
-        return shelfService.getAllShelves();
+    @GetMapping
+    public PagedModel<ShelfResponse> getAllShelves(
+
+            @RequestParam(required = false)
+            String status,
+
+            @RequestParam(required = false)
+            Long routerId,
+
+            @PageableDefault(
+                    size = 20,
+                    sort = "id",
+                    direction = Sort.Direction.ASC
+            )
+            Pageable pageable
+    ) {
+
+        return new PagedModel<>(
+                shelfService.getAllShelves(
+                        status,
+                        routerId,
+                        pageable
+                )
+        );
     }
 
     @GetMapping("/{id}")

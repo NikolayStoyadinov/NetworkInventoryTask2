@@ -4,9 +4,14 @@ import com.networkinventory.equipmentservice.dto.request.SlotRequest;
 import com.networkinventory.equipmentservice.dto.response.SlotResponse;
 import com.networkinventory.equipmentservice.dto.response.SlotTreeResponse;
 import com.networkinventory.equipmentservice.service.SlotService;
-
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.data.web.PagedModel;
+import org.springframework.web.bind.annotation.RequestParam;
 import jakarta.validation.Valid;
-
+import java.util.Map;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -23,10 +28,38 @@ public class SlotController {
         this.slotService = slotService;
     }
 
-    @GetMapping
-    public List<SlotResponse> getAllSlots() {
+    @PatchMapping("/{id}")
+    public SlotResponse patchSlot(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> patch
+    ) {
+        return slotService.patchSlot(id, patch);
+    }
 
-        return slotService.getAllSlots();
+    @GetMapping
+    public PagedModel<SlotResponse> getAllSlots(
+
+            @RequestParam(required = false)
+            String status,
+
+            @RequestParam(required = false)
+            Long shelfId,
+
+            @PageableDefault(
+                    size = 20,
+                    sort = "id",
+                    direction = Sort.Direction.ASC
+            )
+            Pageable pageable
+    ) {
+
+        return new PagedModel<>(
+                slotService.getAllSlots(
+                        status,
+                        shelfId,
+                        pageable
+                )
+        );
     }
 
     @GetMapping("/{id}")

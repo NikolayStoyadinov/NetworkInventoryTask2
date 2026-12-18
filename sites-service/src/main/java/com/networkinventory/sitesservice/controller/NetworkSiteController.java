@@ -4,14 +4,17 @@ package com.networkinventory.sitesservice.controller;
 import com.networkinventory.sitesservice.dto.request.SiteRequest;
 import com.networkinventory.sitesservice.dto.response.SiteResponse;
 import com.networkinventory.sitesservice.service.NetworkSiteService;
-
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.data.web.PagedModel;
+import org.springframework.web.bind.annotation.RequestParam;
 import jakarta.validation.Valid;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
+import java.util.Map;
+import org.springframework.web.bind.annotation.PatchMapping;
 
 @RestController
 @RequestMapping("/api/v1/sites")
@@ -23,9 +26,43 @@ public class NetworkSiteController {
         this.siteService = siteService;
     }
 
+    // PARTIALLY UPDATE A SITE
+
+    @PatchMapping("/{id}")
+    public SiteResponse patchSite(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> patch
+    ) {
+
+        return siteService.patchSite(id, patch);
+    }
+
+// GET ALL SITES WITH PAGINATION AND FILTERING
+
     @GetMapping
-    public ResponseEntity<List<SiteResponse>> getAllSites() {
-        return ResponseEntity.ok(siteService.getAllSites());
+    public PagedModel<SiteResponse> getAllSites(
+
+            @RequestParam(required = false)
+            String status,
+
+            @RequestParam(required = false)
+            String city,
+
+            @PageableDefault(
+                    size = 20,
+                    sort = "id",
+                    direction = Sort.Direction.ASC
+            )
+            Pageable pageable
+    ) {
+
+        return new PagedModel<>(
+                siteService.getAllSites(
+                        status,
+                        city,
+                        pageable
+                )
+        );
     }
 
     @GetMapping("/{id}")
